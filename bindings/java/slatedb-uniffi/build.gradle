@@ -82,6 +82,7 @@ def nativePrebuiltDirProperty = (findProperty("slatedb.native.prebuiltDir") ?: "
 def usePrebuiltNativeLibraries = !nativePrebuiltDirProperty.isEmpty()
 def nativePrebuiltDir = usePrebuiltNativeLibraries ? new File(nativePrebuiltDirProperty).absoluteFile : null
 def selectedNativePlatforms = usePrebuiltNativeLibraries ? nativePlatforms : [hostPlatform]
+def localNativeTargetDir = new File(repoRoot, "target/java-uniffi")
 def nativeResourceStagingDir = layout.buildDirectory.dir("generated/resources/slatedb-uniffi")
 def generatedJavaDir = layout.buildDirectory.dir("generated/sources/uniffi/java")
 def uniffiConfigFile = new File(repoRoot, "bindings/uniffi/uniffi.toml")
@@ -96,7 +97,7 @@ def nativeSourceFileForPlatform = { platform ->
     if (usePrebuiltNativeLibraries) {
         return new File(nativePrebuiltDir, "${platform.resourcePrefix}/${platform.libraryFile}")
     }
-    return new File(repoRoot, "target/debug/${platform.libraryFile}")
+    return new File(localNativeTargetDir, "debug/${platform.libraryFile}")
 }
 
 def hostNativeLibraryForGeneration = nativeSourceFileForPlatform(hostPlatform)
@@ -123,7 +124,8 @@ def buildNativeLibrary = usePrebuiltNativeLibraries
         group = "build"
         description = "Build the host slatedb-uniffi native library"
         workingDir repoRoot
-        commandLine "cargo", "build", "-p", "slatedb-uniffi"
+        commandLine "cargo", "build", "-p", "slatedb-uniffi", "--features", "java-memory-tracking",
+            "--target-dir", localNativeTargetDir.absolutePath
     }
 
 def generateJavaBindings = tasks.register("generateJavaBindings") { task ->
@@ -151,7 +153,7 @@ def generateJavaBindings = tasks.register("generateJavaBindings") { task ->
             }
             throw new GradleException(
                 "Host native library for Java binding generation is missing at ${hostNativeLibraryForGeneration}. " +
-                    "Ensure 'cargo build -p slatedb-uniffi' succeeds on this machine."
+                    "Run ':slatedb-uniffi:buildNativeLibrary' to build it."
             )
         }
 
@@ -221,7 +223,7 @@ tasks.register("prepareNativeLibraries") {
                 }
                 throw new GradleException(
                     "Host native library is missing at ${sourceFile}. " +
-                        "Ensure 'cargo build -p slatedb-uniffi' succeeds on this machine."
+                        "Run ':slatedb-uniffi:buildNativeLibrary' to build it."
                 )
             }
 

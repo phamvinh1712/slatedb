@@ -3,9 +3,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 const SHARD_COUNT: usize = 64;
 
+#[cfg(feature = "java-memory-tracking")]
 #[global_allocator]
 static ALLOCATOR: CountingAllocator<System> = CountingAllocator::new(System);
 
+#[cfg(feature = "java-memory-tracking")]
 #[uniffi::export]
 fn native_allocated_bytes() -> u64 {
     ALLOCATOR.live_bytes() as u64
@@ -50,21 +52,21 @@ impl<A> CountingAllocator<A> {
 
 unsafe impl<A: GlobalAlloc> GlobalAlloc for CountingAllocator<A> {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        self.count_allocation(unsafe { self.inner.alloc(layout) }, layout.size())
+        self.count_allocation(self.inner.alloc(layout), layout.size())
     }
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        self.count_allocation(unsafe { self.inner.alloc_zeroed(layout) }, layout.size())
+        self.count_allocation(self.inner.alloc_zeroed(layout), layout.size())
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         self.shard(ptr).fetch_sub(layout.size(), Ordering::Relaxed);
-        unsafe { self.inner.dealloc(ptr, layout) };
+        self.inner.dealloc(ptr, layout);
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         let previous = self.shard(ptr);
-        let resized = unsafe { self.inner.realloc(ptr, layout, new_size) };
+        let resized = self.inner.realloc(ptr, layout, new_size);
         if !resized.is_null() {
             previous.fetch_sub(layout.size(), Ordering::Relaxed);
             self.shard(resized).fetch_add(new_size, Ordering::Relaxed);
@@ -107,11 +109,11 @@ mod tests {
 
     unsafe impl GlobalAlloc for RejectResize {
         unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-            unsafe { System.alloc(layout) }
+            System.alloc(layout)
         }
 
         unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-            unsafe { System.dealloc(ptr, layout) };
+            System.dealloc(ptr, layout);
         }
 
         unsafe fn realloc(&self, _ptr: *mut u8, _layout: Layout, _new_size: usize) -> *mut u8 {
