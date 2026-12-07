@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.ref.Reference;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -95,6 +96,29 @@ class SlateDbMetricsTest {
                     assertInstanceOf(MetricValue.Counter.class, metric.value());
             assertEquals(1L, counterValue.v1().longValue());
         }
+    }
+
+    @Test
+    void countsNativeBytesHeldByWriteBatch() throws Exception {
+        byte[] value = new byte[8 * 1024 * 1024];
+        long before = Slatedb.nativeAllocatedBytes();
+        long retained;
+        long peakDuring;
+
+        try (WriteBatch batch = new WriteBatch()) {
+            batch.put(new byte[] {1}, value);
+            retained = Slatedb.nativeAllocatedBytes();
+            peakDuring = Slatedb.nativePeakAllocatedBytes();
+            assertTrue(retained - before >= value.length, "Expected the batch to retain its value");
+            assertTrue(peakDuring >= retained, "Expected peak bytes to cover retained bytes");
+        }
+
+        long after = Slatedb.nativeAllocatedBytes();
+        long peakAfter = Slatedb.nativePeakAllocatedBytes();
+        assertTrue(retained - after >= value.length, "Expected the batch to release its value");
+        assertTrue(peakAfter >= peakDuring, "Expected peak bytes to stay monotonic");
+        assertTrue(peakAfter - after >= value.length, "Expected peak bytes to keep the batch spike");
+        Reference.reachabilityFence(value);
     }
 
     private static final class RecordingMetricsRecorder implements MetricsRecorder {
