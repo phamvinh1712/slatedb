@@ -14,9 +14,6 @@ crate-type = ["cdylib", "staticlib"]
 doc = false
 bench = false
 
-[features]
-java-memory-tracking = []
-
 [dependencies]
 async-trait = { workspace = true }
 chrono = { workspace = true }

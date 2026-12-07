@@ -14,7 +14,6 @@ mod error;
 mod filter_policy;
 mod iterator;
 mod logging;
-#[cfg(any(test, feature = "java-memory-tracking"))]
 mod memory;
 mod merge_operator;
 mod metrics;
